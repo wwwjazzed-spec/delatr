@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Adventure Game</title>
+  <style>
+    body { margin: 0; overflow: hidden; }
+    canvas { display: block; background: black; }
+    #dialogueBox {
+      position: absolute;
+      bottom: 0;
+      width: 100%;
+      background: rgba(0,0,0,0.85);
+      color: white;
+      font-family: monospace;
+      font-size: 20px;
+      padding: 20px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="dialogueBox"></div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const dialogueBox = document.getElementById("dialogueBox");
+
+    // -------------------------
+    // Game State
+    // -------------------------
+    const GameState = {
+      mode: "exploring", // exploring | dialogue | battle
+      dialogueIndex: 0,
+      player: { 
+        x: 60, y: 60, size: 40, 
+        hp: 20, maxHp: 20, 
+        atk: 5, def: 2, level: 1, xp: 0, gold: 0, 
+        speed: 5 
+      },
+      enemy: { name: "Shadow", hp: 15, alive: true },
+      npc: { x: 200, y: 200, size: 40, talking: false },
+      inventory: []
+    };
+
+    // Dialogue system
+    const dialogues = [
+      "You feel a strange presence...",
+      "A shadowy figure appears before you!",
+      "Prepare for battle!"
+    ];
+    const npcDialogues = [
+      "Hello traveler!",
+      "This world is full of dangers.",
+      "Stay safe on your journey!"
+    ];
+
+    function showDialogue(text) {
+      dialogueBox.style.display = "block";
+      dialogueBox.innerText = text;
+      GameState.mode = "dialogue";
+    }
+
+    function nextDialogue() {
+      GameState.dialogueIndex++;
+      if (GameState.npc.talking) {
+        if (GameState.dialogueIndex < npcDialogues.length) {
+          showDialogue(npcDialogues[GameState.dialogueIndex]);
+        } else {
+          dialogueBox.style.display = "none";
+          GameState.npc.talking = false;
+          GameState.mode = "exploring";
+        }
+      } else {
+        if (GameState.dialogueIndex < dialogues.length) {
+          showDialogue(dialogues[GameState.dialogueIndex]);
+        } else {
+          dialogueBox.style.display = "none";
+          GameState.mode = "battle";
+        }
+      }
+    }
+
+    // -------------------------
+    // Input Handling
+    // -------------------------
+    const keys = {};
+
+    document.addEventListener("keydown", e => {
+      keys[e.key] = true;
+
+      if (GameState.mode === "exploring") {
+        if (e.key === " ") {
+          // Check NPC interaction
+          if (Math.abs(GameState.player.x - GameState.npc.x) < 50 &&
+              Math.abs(GameState.player.y - GameState.npc.y) < 50) {
+            GameState.dialogueIndex = 0;
+            GameState.npc.talking = true;
+            showDialogue(npcDialogues[0]);
+          } else {
+            GameState.dialogueIndex = 0;
+            showDialogue(dialogues[0]);
+          }
+        }
+        // Menu (show stats)
+        if (e.key === "m") {
+          const itemsList = GameState.inventory.map(i => i.name + " x" + i.qty).join(", ");
+          showDialogue(
+            "HP " + GameState.player.hp + "/" + GameState.player.maxHp + "  LV " + GameState.player.level + "\n" +
+            "ATK " + GameState.player.atk + "  DEF " + GameState.player.def + "\n" +
+            "Gold " + GameState.player.gold + "  XP " + GameState.player.xp + "\n" +
+            "Items: " + (itemsList || "None")
+          );
+        }
+      } else if (GameState.mode === "dialogue") {
+        if (e.key === "Enter") nextDialogue();
+      } else if (GameState.mode === "battle") {
+        if (e.key === "a") {
+          let dmg = GameState.player.atk;
+          GameState.enemy.hp -= dmg;
+          if (GameState.enemy.hp <= 0) {
+            GameState.enemy.alive = false;
+            showDialogue("Enemy defeated! You gained 10 gold.");
+            GameState.player.gold += 10;
+            GameState.mode = "dialogue";
+          } else {
+            showDialogue("You strike the " + GameState.enemy.name + "! Enemy HP: " + GameState.enemy.hp);
+          }
+        }
+      }
+    });
+
+    document.addEventListener("keyup", e => {
+      keys[e.key] = false;
+    });
+
+    // -------------------------
+    // Movement + Collisions
+    // -------------------------
+    const walls = [
+      { x: 400, y: 100, w: 40, h: 300 },
+      { x: 100, y: 400, w: 300, h: 40 }
+    ];
+
+    function movePlayer() {
+      if (GameState.mode !== "exploring") return;
+
+      let newX = GameState.player.x;
+      let newY = GameState.player.y;
+
+      if (keys["ArrowUp"]) newY -= GameState.player.speed;
+      if (keys["ArrowDown"]) newY += GameState.player.speed;
+      if (keys["ArrowLeft"]) newX -= GameState.player.speed;
+      if (keys["ArrowRight"]) newX += GameState.player.speed;
+
+      // collision detection
+      let collides = false;
+      for (let wall of walls) {
+        if (newX < wall.x + wall.w &&
+            newX + GameState.player.size > wall.x &&
+            newY < wall.y + wall.h &&
+            newY + GameState.player.size > wall.y) {
+          collides = true;
+        }
+      }
+
+      if (!collides) {
+        GameState.player.x = newX;
+        GameState.player.y = newY;
+      }
+    }
+
+    // -------------------------
+    // Drawing
+    // -------------------------
+    function drawUI() {
+      ctx.fillStyle = "white";
+      ctx.font = "20px monospace";
+      ctx.fillText("HP: " + GameState.player.hp, 20, 30);
+      ctx.fillText("Gold: " + GameState.player.gold, 20, 60);
+    }
+
+    function drawPlayer() {
+      ctx.fillStyle = "red";
+      ctx.fillRect(GameState.player.x, GameState.player.y, GameState.player.size, GameState.player.size);
+    }
+
+    function drawNPC() {
+      ctx.fillStyle = "blue";
+      ctx.fillRect(GameState.npc.x, GameState.npc.y, GameState.npc.size, GameState.npc.size);
+    }
+
+    function drawWalls() {
+      ctx.fillStyle = "gray";
+      for (let wall of walls) {
+        ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+      }
+    }
+
+    function drawBattleInfo() {
+      if (GameState.mode === "battle") {
+        ctx.fillStyle = "white";
+        ctx.font = "20px monospace";
+        ctx.fillText("Enemy HP: " + GameState.enemy.hp, 20, 100);
+        ctx.fillText("Press 'A' to attack!", 20, 130);
+      }
+    }
+
+    // -------------------------
+    // Game Loop
+    // -------------------------
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      movePlayer();
+
+      drawWalls();
+      drawNPC();
+      drawPlayer();
+      drawUI();
+      drawBattleInfo();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    gameLoop();
+  </script>
+</body>
+</html>
